@@ -1,0 +1,175 @@
+services:
+  # ----------------------------
+  # HDFS (Hadoop 3.2.1) - bde2020
+  # ----------------------------
+  namenode:
+    image: bde2020/hadoop-namenode:2.0.0-hadoop3.2.1-java8
+    container_name: namenode
+    hostname: namenode
+    environment:
+      - CLUSTER_NAME=bdcluster
+      - CORE_CONF_fs_defaultFS=hdfs://namenode:8020
+      - HDFS_CONF_dfs_replication=1
+      - HDFS_CONF_dfs_namenode_datanode_registration_ip___hostname___check=false
+      - HDFS_CONF_dfs_permissions_enabled=false
+    ports:
+      - "9870:9870"   # HDFS NameNode UI
+      - "8020:8020"   # HDFS RPC
+    volumes:
+      - namenode_data:/hadoop/dfs/name
+      - ./data:/data
+      - ./scripts:/scripts
+    networks:
+      - hadoop_network
+    restart: unless-stopped
+
+  datanode:
+    image: bde2020/hadoop-datanode:2.0.0-hadoop3.2.1-java8
+    container_name: datanode
+    hostname: datanode
+    environment:
+      - CLUSTER_NAME=bdcluster
+      - CORE_CONF_fs_defaultFS=hdfs://namenode:8020
+      - HDFS_CONF_dfs_replication=1
+      - HDFS_CONF_dfs_namenode_datanode_registration_ip___hostname___check=false
+      - HDFS_CONF_dfs_permissions_enabled=false
+    depends_on:
+      - namenode
+    ports:
+      - "9864:9864"   # DataNode UI
+    volumes:
+      - datanode_data:/hadoop/dfs/data
+    networks:
+      - hadoop_network
+    restart: unless-stopped
+
+  # ----------------------------
+  # Spark (Standalone) - apache/spark 3.5.0
+  # ----------------------------
+  spark-master:
+    image: apache/spark:3.5.0
+    container_name: spark-master
+    hostname: spark-master
+    command: /opt/spark/bin/spark-class org.apache.spark.deploy.master.Master
+    environment:
+      - SPARK_MASTER_HOST=spark-master
+      - SPARK_MASTER_PORT=7077
+      - SPARK_MASTER_WEBUI_PORT=8080
+      - HADOOP_CONF_DIR=/opt/hadoop/conf
+    ports:
+      - "8080:8080"   # UI master
+      - "7077:7077"   # Spark master
+    volumes:
+      - ./spark-apps:/opt/spark-apps
+      - ./spark-data:/opt/spark-data
+      - ./hadoop-conf:/opt/hadoop/conf:ro
+    networks:
+      - hadoop_network
+    restart: unless-stopped
+
+  spark-worker:
+    image: apache/spark:3.5.0
+    container_name: spark-worker
+    hostname: spark-worker
+    command: /opt/spark/bin/spark-class org.apache.spark.deploy.worker.Worker spark://spark-master:7077
+    environment:
+      - SPARK_WORKER_CORES=2
+      - SPARK_WORKER_MEMORY=2g
+      - SPARK_WORKER_WEBUI_PORT=8081
+      - HADOOP_CONF_DIR=/opt/hadoop/conf
+    ports:
+      - "8081:8081"   # UI worker
+    depends_on:
+      - spark-master
+    volumes:
+      - ./spark-apps:/opt/spark-apps
+      - ./spark-data:/opt/spark-data
+      - ./hadoop-conf:/opt/hadoop/conf:ro
+    networks:
+      - hadoop_network
+    restart: unless-stopped
+
+  # ----------------------------
+  # Jupyter (PySpark) - notebooks TP
+  # ----------------------------
+  jupyter:
+    image: jupyter/pyspark-notebook:spark-3.5.0
+    container_name: jupyter
+    hostname: jupyter
+    ports:
+      - "8888:8888"
+    environment:
+      - JUPYTER_ENABLE_LAB=yes
+      - SPARK_MASTER_URL=spark://spark-master:7077
+      - HADOOP_CONF_DIR=/opt/hadoop/conf
+      - PYSPARK_SUBMIT_ARGS=--master spark://spark-master:7077 pyspark-shell
+    volumes:
+      - ./notebooks:/home/jovyan/work
+      - ./hadoop-conf:/opt/hadoop/conf:ro
+    depends_on:
+      - spark-master
+      - spark-worker
+      - namenode
+      - datanode
+    networks:
+      - hadoop_network
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16
+    container_name: hive-postgres
+    environment:
+      POSTGRES_DB: metastore_db
+      POSTGRES_USER: hive
+      POSTGRES_PASSWORD: hive
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hive -d metastore_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  metastore:
+    image: apache/hive:4.0.0
+    container_name: hive-metastore
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SERVICE_NAME: metastore
+      HIVE_SITE_CONF_javax_jdo_option_ConnectionURL: jdbc:postgresql://postgres:5432/metastore_db
+      HIVE_SITE_CONF_javax_jdo_option_ConnectionDriverName: org.postgresql.Driver
+      HIVE_SITE_CONF_javax_jdo_option_ConnectionUserName: hive
+      HIVE_SITE_CONF_javax_jdo_option_ConnectionPassword: hive
+      HIVE_SITE_CONF_datanucleus_autoCreateSchema: "true"
+      HIVE_SITE_CONF_hive_metastore_uris: thrift://metastore:9083
+    ports:
+      - "9083:9083"
+    volumes:
+      - ./drivers/postgresql-42.7.8.jar:/opt/hive/lib/postgres.jar
+
+  hiveserver2:
+    image: apache/hive:4.0.0
+    container_name: hive-hs2
+    depends_on:
+      - metastore
+    environment:
+      SERVICE_NAME: hiveserver2
+      SERVICE_OPTS: "-Dhive.metastore.uris=thrift://metastore:9083"
+    ports:
+      - "10000:10000"
+    volumes:
+      - warehouse:/opt/hive/data/warehouse
+      - ./data:/data
+      - ./hql:/hql
+
+volumes:
+  pgdata:
+  warehouse:
+  namenode_data:
+  datanode_data:
+
+networks:
+  hadoop_network:
+    driver: bridge

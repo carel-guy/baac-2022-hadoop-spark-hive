@@ -1,0 +1,126 @@
+#
+# Chargement des données dans HIVE
+#
+
+# Important HIVE a besoin de lier une table à un dossier et non un fichier
+# Il faut donc réorganiser l'arborescence HDFS sur Hadoop
+#
+
+# Passer les commandes suivantes :
+hdfs dfs -mv /data/accidents/2022/caracteristiques-2022.csv /data/accidents/2022/caracteristiques/
+hdfs dfs -mv /data/accidents/2022/lieux-2022.csv            /data/accidents/2022/lieux/
+hdfs dfs -mv /data/accidents/2022/usagers-2022.csv          /data/accidents/2022/usagers/
+hdfs dfs -mv /data/accidents/2022/vehicules-2022.csv        /data/accidents/2022/vehicules/
+
+
+#
+# Scripts de chargements des DATA dans HIVE
+#
+
+DROP TABLE IF EXISTS caracteristiques_2022;
+
+CREATE EXTERNAL TABLE caracteristiques_2022 (
+  Num_Acc   STRING,
+  an        STRING,
+  mois      STRING,
+  jour      STRING,
+  hrmn      STRING,
+  lum       STRING,
+  dep       STRING,
+  com       STRING,
+  agg       STRING,
+  int_cat   STRING,
+  atm       STRING,
+  col       STRING,
+  adr       STRING,
+  lat       STRING,
+  long      STRING
+)
+ROW FORMAT DELIMITED
+FIELDS TERMINATED BY ';'
+STORED AS TEXTFILE
+LOCATION 'hdfs://namenode:8020/data/accidents/2022/caracteristiques/'
+TBLPROPERTIES ("skip.header.line.count"="1");
+
+
+
+DROP TABLE IF EXISTS lieux_2022;
+
+CREATE EXTERNAL TABLE lieux_2022 (
+  Num_Acc STRING,
+  catr    STRING,
+  voie    STRING,
+  v1      STRING,
+  v2      STRING,
+  circ    STRING,
+  nbv     STRING,
+  vosp    STRING,
+  prof    STRING,
+  pr      STRING,
+  pr1     STRING,
+  plan    STRING,
+  lartpc  STRING,
+  larrout STRING,
+  surf    STRING,
+  infra   STRING,
+  situ    STRING,
+  vma     STRING
+)
+ROW FORMAT DELIMITED
+FIELDS TERMINATED BY ';'
+STORED AS TEXTFILE
+LOCATION 'hdfs://namenode:8020/data/accidents/2022/lieux/'
+TBLPROPERTIES ("skip.header.line.count"="1");
+
+
+
+DROP TABLE IF EXISTS vehicules_2022;
+
+CREATE EXTERNAL TABLE vehicules_2022 (
+  Num_Acc    STRING,
+  id_vehicule STRING,
+  num_veh    STRING,
+  senc       STRING,
+  catv       STRING,
+  obs        STRING,
+  obsm       STRING,
+  choc       STRING,
+  manv       STRING,
+  motor      STRING,
+  occutc     STRING
+)
+ROW FORMAT DELIMITED
+FIELDS TERMINATED BY ';'
+STORED AS TEXTFILE
+LOCATION 'hdfs://namenode:8020/data/accidents/2022/vehicules/'
+TBLPROPERTIES ("skip.header.line.count"="1");
+
+
+
+
+DROP TABLE IF EXISTS usagers_2022;
+
+CREATE EXTERNAL TABLE usagers_2022 (
+  Num_Acc     STRING,
+  id_vehicule STRING,
+  num_veh     STRING,
+  place       STRING,
+  catu        STRING,
+  grav        STRING,
+  sexe        STRING,
+  an_nais     STRING,
+  trajet      STRING,
+  secu1       STRING,
+  secu2       STRING,
+  secu3       STRING,
+  locp        STRING,
+  actp        STRING,
+  etatp       STRING
+)
+ROW FORMAT DELIMITED
+FIELDS TERMINATED BY ';'
+STORED AS TEXTFILE
+LOCATION 'hdfs://namenode:8020/data/accidents/2022/usagers/'
+TBLPROPERTIES ("skip.header.line.count"="1");
+
+SELECT COUNT(*) FROM usagers_2022;
