@@ -65,6 +65,6 @@ Le notebook complété se trouve dans `docker-compose/notebooks/`.
 ## Livrables
 
 - Requêtes analytiques dans `scripts/hive_commands.md`
-- Réponses écrites dans `Réponses_questions_TP.md`
+- Réponses écrites dans `Réponses_questions.md`
 
 
